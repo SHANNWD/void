@@ -56,6 +56,7 @@ export async function publishCloudflareWorker(input: {
     accountId,
     workerName,
     workersBuildsWorkerTag,
+    workersBuildsPlaceholderVersionId,
     cfUploaderIsPinned,
     apiBaseUrl,
     complianceRegion,
@@ -144,6 +145,9 @@ export async function publishCloudflareWorker(input: {
           verifyTarget();
         }),
       allowFirstDeploymentBootstrap: workerWasMissingBeforeSecretProvisioning,
+      ...(workersBuildsPlaceholderVersionId
+        ? { adoptPlaceholderVersionId: workersBuildsPlaceholderVersionId }
+        : {}),
       ...(pinActiveSecrets ? { pinActiveSecrets } : {}),
       atomic,
       ...(initialAuthSecret
