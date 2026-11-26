@@ -76,6 +76,7 @@ import { detectPreset } from './preset.ts';
 import type { StaticPreset, FrameworkPreset } from './preset.ts';
 import { deleteEnvVarCaseAware } from './provision.ts';
 import type { AssetConfig, DeployManifest } from './types.ts';
+import { workersBuildsTargetMismatch } from './workers-builds.ts';
 import { readWranglerManagedQueueCleanupCandidates } from './wrangler.ts';
 
 /** Default runtime date for static and framework Workers that set none. */
@@ -366,6 +367,7 @@ export async function runCloudflareStaticDeploy(
     persistAccount: !(options.reuseExistingWorker || initialCloudflareLink),
     readinessAccessOrigin: options.readinessAccessOrigin,
     reporter,
+    workersBuilds: options.workersBuilds,
   });
   if (!connection || !(await confirmCloudflareDeployAuthentication(connection, configPath))) {
     return exit(1);
@@ -399,7 +401,16 @@ export async function runCloudflareStaticDeploy(
     throw new Error('The pending Cloudflare handoff was not saved before deployment.');
   }
   const rootConfig = parseRootWranglerConfig(configPath);
-  const workerName = readWranglerTopLevelString(rootConfig, 'name') ?? deriveWorkerName(root);
+  const configuredWorkerName = readWranglerTopLevelString(rootConfig, 'name');
+  const workerName = configuredWorkerName ?? deriveWorkerName(root);
+  const buildsMismatch = workersBuildsTargetMismatch(options.workersBuilds, {
+    workerName,
+    workerNameSource: configuredWorkerName ? 'config' : 'package',
+  });
+  if (buildsMismatch) {
+    log.error(buildsMismatch);
+    return exit(1);
+  }
   let previousWorkflowVersionId: string | undefined;
   if (options.atomic) {
     try {
