@@ -242,6 +242,27 @@ describe('linkActiveAttributes', () => {
     expect(attributes('/', { href: 'http://app.test/' })).toEqual({});
   });
 
+  it.each([
+    '/a/b',
+    '/a/b.html',
+    '/.well-known/a',
+    '/a/./b',
+    '/a/../b',
+    '/a/.',
+    '/a/..',
+    '/a//b',
+    String.raw`/a\b`,
+    '/a\tb',
+    '/a b',
+    '/a^b',
+    '/a%2e%2E/b',
+    "/~a-b_c:d@e;f=g,h+i*j(k)'l!m$n&o",
+  ])('resolves the path %j the way the URL parser does', (href) => {
+    const resolved = new URL(href, 'https://app.test/start');
+    expect(attributes(resolved.pathname, { href })).toEqual(page);
+    expect(attributes(`${resolved.pathname}x`, { href })).toEqual({});
+  });
+
   it('uses the request origin when the SSR page URL is relative', () => {
     vi.stubGlobal('window', undefined);
     const router = createSsrRouter('/users?view=all', {}, 'https://app.test/users?view=all');
@@ -263,6 +284,23 @@ describe('linkActiveAttributes', () => {
     expect(linkActiveAttributes(router, resolveLink({ href: 'http://localhost/users' }))).toEqual(
       {},
     );
+  });
+
+  it('reuses the current URL until the page changes', () => {
+    vi.stubGlobal('window', undefined);
+    const ssrRouter = createSsrRouter('/users', {}, 'https://app.test/users');
+    expect(ssrRouter._url).toBe(ssrRouter._url);
+    expect(ssrRouter._url?.href).toBe('https://app.test/users');
+    expect(ssrRouter.url).not.toBe(ssrRouter.url);
+
+    let current = '/users';
+    const router = createRouterFacade(ssrRouter, () => current);
+    const first = router._url;
+    expect(router._url).toBe(first);
+    current = '/teams';
+    expect(router._url).not.toBe(first);
+    expect(router._url?.href).toBe('https://app.test/teams');
+    expect(linkActiveAttributes(router, resolveLink({ href: '/teams' }))).toEqual(page);
   });
 
   it('never marks links that are not GET or have no router', () => {
